@@ -100,6 +100,8 @@ Dockerfile.local
 jacoco.exec
 *.html
 *.xml
+# pom.xml 是构建入口，必须入库，否则远端无法构建
+!pom.xml
 
 # IDE run configurations
 .run/
