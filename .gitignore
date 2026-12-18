@@ -45,3 +45,7 @@ reasonix.toml
 # IDE
 .idea/
 .vscode/
+
+# 本地临时目录（IDE 草稿、分享包导出物）
+untitled/
+.trae-html-share-packages/
