@@ -32,6 +32,17 @@ public class User {
     @Column(nullable = false)
     private Boolean enabled = true;  // 账号状态：DB 是数据真相源，Redis 禁用标记只作为加速缓存
 
+    /** 邮箱（可空，唯一；MySQL 唯一索引允许多个 NULL） */
+    @Column(unique = true, length = 100)
+    private String email;
+
+    /** 头像地址：第一版只接受受控 URL，文件上传独立演进 */
+    @Column(name = "avatar_url", length = 255)
+    private String avatarUrl;
+
+    @Column(length = 200)
+    private String bio;
+
     public enum Role {
         USER,
         ADMIN
