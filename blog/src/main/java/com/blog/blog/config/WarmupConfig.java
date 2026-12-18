@@ -1,5 +1,6 @@
 package com.blog.blog.config;
 
+import com.blog.blog.common.util.MdcTaskDecorator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableAsync;
@@ -23,6 +24,7 @@ public class WarmupConfig {
         executor.setMaxPoolSize(4);
         executor.setQueueCapacity(500);
         executor.setThreadNamePrefix("warmup-");
+        executor.setTaskDecorator(new MdcTaskDecorator());
         // 缓冲队列满后,由调用线程处理该任务(不丢弃)
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
         executor.setWaitForTasksToCompleteOnShutdown(true);

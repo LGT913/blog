@@ -1,15 +1,21 @@
 package com.blog.blog.common.result;
 
+import org.slf4j.MDC;
+
 public class Result<T> {
     private Integer code;
     private String message;
     private T data;
+
+    /** 请求链路标识，与日志中的 traceId 一致，便于用户反馈问题时定位 */
+    private String traceId;
 
     // 核心：私有构造，禁止外部直接 new
     private Result(Integer code, String message, T data) {
         this.code = code;
         this.message = message;
         this.data = data;
+        this.traceId = MDC.get("traceId");
     }
 
     // 响应成功，携带数据
@@ -41,5 +47,9 @@ public class Result<T> {
 
     public T getData() {
         return data;
+    }
+
+    public String getTraceId() {
+        return traceId;
     }
 }

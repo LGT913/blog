@@ -11,6 +11,8 @@ public final class BlogCacheConstants {
     //文章阅读量
     public static final String ARTICLE_VIEW_KEY = "blog:article:view:";
     public static final String ARTICLE_VIEW_DIRTY_KEY = "blog:article:view:dirty";
+    /** 已从计数领取、等待落库的批次：field=batchId，value=articleId:delta */
+    public static final String ARTICLE_VIEW_PENDING_KEY = "blog:article:view:pending";
 
     //文章列表/分页
     public static final String ARTICLE_LIST_KEY = "blog:article:list";
@@ -35,14 +37,8 @@ public final class BlogCacheConstants {
     public static final String REBUILD_LOCK_PREFIX = "blog:cache:rebuild:lock:";
     public static final String ARTICLE_CREATE_LOCK = "blog:article:create:lock:";
     public static final String VIEW_SYNC_LOCK = "blog:article:view:sync:lock";
+    public static final String SCHEDULE_PUBLISH_LOCK = "blog:article:schedule:publish:lock";
     public static final String SUMMARY_DONE_PREFIX = "blog:summary:done:";
-
-    //点赞
-    public static final String ARTICLE_LIKE_COUNT_KEY = "blog:article:like:count:";
-    public static final String ARTICLE_LIKE_USER_SET_KEY = "blog:article:like:user:";
-    public static final String ARTICLE_LIKE_DIRTY_KEY = "blog:article:like:dirty";
-    public static final String LIKE_SYNC_LOCK = "blog:article:like:sync:lock";
-    public static final String LIKE_DONE_PREFIX = "blog:like:done:";
 
     //浏览记录
     public static final String USER_HISTORY_KEY = "blog:user:history:";
@@ -50,4 +46,12 @@ public final class BlogCacheConstants {
     public static final String HISTORY_SYNC_LOCK = "blog:user:history:sync:lock";
     public static final String HISTORY_DONE_PREFIX = "blog:history:done:";
     public static final long USER_HISTORY_MAX = 50L;       // 每个用户最多保留50条
+
+    //账号禁用标记（DB 为真相源，Redis 仅加速认证）
+    public static final String USER_DISABLED_KEY = "blog:user:disabled:";
+
+    //评论缓存与限流
+    public static final String COMMENT_ARTICLE_KEY = "blog:comment:article:v2:";
+    public static final String COMMENT_RATE_KEY = "blog:comment:rate:";
+    public static final long COMMENT_CACHE_EXPIRE = 600L;
 }

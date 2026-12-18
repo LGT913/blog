@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ScanOptions;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
@@ -18,6 +19,10 @@ import java.util.concurrent.TimeUnit;
 public class RedisUtil {
     @Autowired
     private RedisTemplate<String,Object> redisTemplate;
+
+    /** 纯字符串操作：Lua 脚本参数与阅读量批次 Hash 使用原始字符串，避免 JSON 序列化给参数加引号 */
+    @Autowired
+    private StringRedisTemplate stringRedisTemplate;
 
     @Autowired
     private RedissonClient redissonClient;
@@ -75,6 +80,12 @@ public class RedisUtil {
         return redisTemplate.execute(script, Collections.singletonList(key), args);
     }
 
+    //执行多 key 的 Lua 脚本（阅读量批次领取需要同时操作计数、待同步批次和脏集合）
+    //使用 StringRedisTemplate，保证脚本参数按原始字符串传入，不被 JSON 序列化加引号
+    public <T> T executeLua(DefaultRedisScript<T> script, List<String> keys, Object... args) {
+        return stringRedisTemplate.execute(script, keys, args);
+    }
+
     //新增setIfAbsent 和 executeLua，tryLock 和 unlock 对这些能力的封装
     public  boolean tryLock(String key, String value, long timeout) {
         return Boolean.TRUE.equals(redisTemplate.opsForValue()
@@ -94,30 +105,6 @@ public class RedisUtil {
     // 原子递增（阅读量 +1），返回递增后的值
     public Long increment(String key) {
         return redisTemplate.opsForValue().increment(key);
-    }
-
-    // 原子递增指定数量（支持负数递减），返回递增后的值
-    public Long incrementBy(String key, long delta) {
-        return redisTemplate.opsForValue().increment(key, delta);
-    }
-
-    // 原子读取并归零（同步时用，防止并发丢失）
-    public Long getAndReset(String key) {
-        Object val = redisTemplate.opsForValue().getAndSet(key, 0);
-        if (val == null) {
-            return null;
-        }
-        if (val instanceof Long) {
-            return (Long) val;
-        }
-        if (val instanceof Integer) {
-            return ((Integer) val).longValue();
-        }
-        try {
-            return Long.valueOf(val.toString());
-        } catch (Exception e) {
-            return 0L;
-        }
     }
 
     // 向集合添加元素（标记脏文章）
@@ -227,6 +214,16 @@ public class RedisUtil {
     public void hSet(String key, String field, Object value, long timeoutSeconds) {
         redisTemplate.opsForHash().put(key, field, value);
         redisTemplate.expire(key, timeoutSeconds, TimeUnit.SECONDS);
+    }
+
+    // 获取整个 Hash（阅读量待同步批次：batchId → articleId:delta）
+    public Map<Object, Object> hGetAll(String key) {
+        return new LinkedHashMap<>(stringRedisTemplate.opsForHash().entries(key));
+    }
+
+    // 删除 Hash 中已确认落库的批次
+    public Long hDel(String key, Object... fields) {
+        return stringRedisTemplate.opsForHash().delete(key, fields);
     }
 
     //Set 操作  判断元素是否在集合中

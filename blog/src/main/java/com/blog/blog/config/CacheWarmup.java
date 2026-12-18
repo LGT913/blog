@@ -3,6 +3,7 @@ package com.blog.blog.config;
 import com.blog.blog.common.constant.BlogCacheConstants;
 import com.blog.blog.common.util.RedisUtil;
 import com.blog.blog.entity.Article;
+import com.blog.blog.entity.ArticleStatus;
 import com.blog.blog.repository.ArticleRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -11,6 +12,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.annotation.Order;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -75,7 +77,8 @@ public class CacheWarmup implements ApplicationRunner {
                 }
             }
 
-            List<Article> topByViews = articleRepository.findTop10ByOrderByViewCountDesc();
+            List<Article> topByViews = articleRepository.findTopPublicByViews(
+                    ArticleStatus.PUBLISHED, PageRequest.of(0, 10));
             for (Article a : topByViews) {
                 redisUtil.zAdd(BlogCacheConstants.ARTICLE_RANKING_ZSET_VIEWS, a.getId(), a.getViewCount());
             }
@@ -95,7 +98,7 @@ public class CacheWarmup implements ApplicationRunner {
         long start = System.currentTimeMillis();
         List<Article> all = null;
         try {
-            all = articleRepository.findAllByOrderByCreateTimeDesc();
+            all = articleRepository.findPublicArticles(ArticleStatus.PUBLISHED);
             if (!all.isEmpty()) {
                 long expire = BlogCacheConstants.ARTICLE_LIST_EXPIRE + ThreadLocalRandom.current().nextInt(120);
                 redisUtil.set(BlogCacheConstants.ARTICLE_LIST_KEY, all, expire);
@@ -119,7 +122,8 @@ public class CacheWarmup implements ApplicationRunner {
         long start = System.currentTimeMillis();
         int prewarmCount = 0;
         try {
-            List<Article> topByViews = articleRepository.findTop10ByOrderByViewCountDesc();
+            List<Article> topByViews = articleRepository.findTopPublicByViews(
+                    ArticleStatus.PUBLISHED, PageRequest.of(0, 10));
             for (Article a : topByViews) {
                 long expire = BlogCacheConstants.ARTICLE_DETAIL_EXPIRE + ThreadLocalRandom.current().nextInt(300);
                 redisUtil.setWithLogicalExpire(BlogCacheConstants.ARTICLE_DETAIL_KEY + a.getId(), a, expire);

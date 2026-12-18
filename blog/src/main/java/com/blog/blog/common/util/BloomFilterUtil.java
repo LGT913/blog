@@ -1,6 +1,7 @@
 package com.blog.blog.common.util;
 
 import jakarta.annotation.PostConstruct;
+import com.blog.blog.entity.ArticleStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RBloomFilter;
 import org.redisson.api.RedissonClient;
@@ -43,7 +44,7 @@ public class BloomFilterUtil {
             bloomFilter.tryInit(EXPECTED_INSERTIONS, FALSE_PROBABILITY);
 
             if (bloomFilter.count() == 0) {
-                List<Long> allIds = articleRepository.findAllIds();
+                List<Long> allIds = articleRepository.findAllPublicIds(ArticleStatus.PUBLISHED);
                 for (Long id : allIds) {
                     bloomFilter.add(id);
                 }
@@ -83,7 +84,7 @@ public class BloomFilterUtil {
             bloomFilter = redissonClient.getBloomFilter(BLOOM_FILTER_KEY);
             bloomFilter.tryInit(newExpectedInsertions, FALSE_PROBABILITY);
 
-            List<Long> allIds = articleRepository.findAllIds();
+            List<Long> allIds = articleRepository.findAllPublicIds(ArticleStatus.PUBLISHED);
             for (Long id : allIds) {
                 bloomFilter.add(id);
             }

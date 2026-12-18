@@ -19,11 +19,6 @@ public class RabbitMQConfig {
     public static final String SUMMARY_QUEUE = "blog.summary.queue";
     public static final String SUMMARY_ROUTING_KEY = "blog.summary.generate";
 
-    //点赞
-    public static final String LIKE_EXCHANGE = "blog.like.exchange";
-    public static final String LIKE_QUEUE = "blog.like.queue";
-    public static final String LIKE_ROUTING_KEY = "blog.like.save";
-
     //浏览记录
     public static final String HISTORY_EXCHANGE = "blog.history.exchange";
     public static final String HISTORY_QUEUE = "blog.history.queue";
@@ -53,11 +48,6 @@ public class RabbitMQConfig {
     }
 
     @Bean
-    public TopicExchange likeExchange() {
-        return new TopicExchange(LIKE_EXCHANGE, true, false);
-    }
-
-    @Bean
     public TopicExchange historyExchange() {
         return new TopicExchange(HISTORY_EXCHANGE, true, false);
     }
@@ -75,14 +65,6 @@ public class RabbitMQConfig {
     public Queue summaryQueue() {
         // 注意：业务队列不加 x-message-ttl，防止消费积压时消息被意外过期
         return QueueBuilder.durable(SUMMARY_QUEUE)
-                .withArgument("x-dead-letter-exchange", DLX_EXCHANGE)
-                .withArgument("x-dead-letter-routing-key", DLX_ROUTING_KEY)
-                .build();
-    }
-
-    @Bean
-    public Queue likeQueue() {
-        return QueueBuilder.durable(LIKE_QUEUE)
                 .withArgument("x-dead-letter-exchange", DLX_EXCHANGE)
                 .withArgument("x-dead-letter-routing-key", DLX_ROUTING_KEY)
                 .build();
@@ -109,13 +91,6 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(summaryQueue())
                 .to(summaryExchange())
                 .with(SUMMARY_ROUTING_KEY);
-    }
-
-    @Bean
-    public Binding likeBinding() {
-        return BindingBuilder.bind(likeQueue())
-                .to(likeExchange())
-                .with(LIKE_ROUTING_KEY);
     }
 
     @Bean

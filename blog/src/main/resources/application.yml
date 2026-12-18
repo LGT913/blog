@@ -74,6 +74,18 @@ deepseek:
       connect: 5000
       read: 30000
 
+#健康检查与指标
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
 #日志配置(企业级标准)
 logging:
   level:
@@ -82,4 +94,4 @@ logging:
     org.springframework.data.redis: WARN # Redis 日志只看警告
     org.hibernate.SQL: WARN              # SQL 日志生产用 WARN,排查问题时临时开 DEBUG
   pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{50} - %msg%n"
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId:-}] %logger{50} - %msg%n"

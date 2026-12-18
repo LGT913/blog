@@ -65,7 +65,16 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/user/login", "/api/user/register").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/ws/**").permitAll()   // WebSocket 握手端点
+                        // 作者内容管理接口必须在公开 GET 规则之前声明，否则会被 /api/article/* 放行为匿名访问
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/article/mine",
+                                "/api/article/recycle",
+                                "/api/article/manage/**",
+                                "/api/article/logs",
+                                "/api/article/schedule/failed"
+                        ).authenticated()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/article/list",
                                 "/api/article/ranking/**",
@@ -75,6 +84,8 @@ public class SecurityConfig {
                                 "/api/category/*",
                                 "/api/comment/article/**",
                                 "/api/notice/list",
+                                "/api/notice/public",
+                                "/api/notice/detail/*",
                                 "/api/site/config"
                         ).permitAll()
                         .anyRequest().authenticated()
