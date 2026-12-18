@@ -3,6 +3,7 @@ package com.blog.blog.service.impl;
 import com.blog.blog.common.constant.BlogCacheConstants;
 import com.blog.blog.common.util.BloomFilterUtil;
 import com.blog.blog.common.util.CacheCleaner;
+import com.blog.blog.common.util.CursorCodec;
 import com.blog.blog.common.util.RedisUtil;
 import com.blog.blog.config.RabbitMQConfig;
 import com.blog.blog.dto.SummaryGenerateMessage;
@@ -17,6 +18,7 @@ import com.blog.blog.repository.UserRepository;
 import com.blog.blog.service.ArticleOperationLogService;
 import com.blog.blog.service.ArticleService;
 import com.blog.blog.service.DeepSeekService;
+import com.blog.blog.vo.CursorPageResult;
 import com.blog.blog.vo.PageResult;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -55,6 +57,15 @@ public class ArticleServiceImpl implements ArticleService {
 
     /** 排行榜固定条数，显式限制查询行数，避免全表排序后才在内存截断 */
     private static final int RANKING_SIZE = 10;
+
+    /** 游标分页默认条数与上限，避免一次拉取过多数据 */
+    private static final int CURSOR_DEFAULT_LIMIT = 10;
+    private static final int CURSOR_MAX_LIMIT = 50;
+    /** 与 /api/article/search 保持一致的关键词长度上限 */
+    private static final int CURSOR_MAX_KEYWORD_LENGTH = 50;
+    /** 首屏哨兵游标：大于任何真实发布时间，保证首屏与后续页走同一条 SQL */
+    private static final LocalDateTime CURSOR_TAIL_TIME =
+            LocalDateTime.of(9999, 12, 31, 23, 59, 59, 999_999_000);
 
     /** 当前实例正在进行缓存重建的文章 ID，用于同一实例内的重建去重 */
     private final Set<Long> rebuildingArticleIds = ConcurrentHashMap.newKeySet();
@@ -401,6 +412,54 @@ public class ArticleServiceImpl implements ArticleService {
         }
 
         return result;
+    }
+
+    @Override
+    public CursorPageResult<Article> getPublicArticlesByCursor(int limit, String cursor,
+                                                               String categoryId, String keyword) {
+        int size = limit <= 0 ? CURSOR_DEFAULT_LIMIT : Math.min(limit, CURSOR_MAX_LIMIT);
+        boolean hasCategory = categoryId != null && !categoryId.isEmpty();
+
+        String kw = null;
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            kw = keyword.trim();
+            if (kw.length() > CURSOR_MAX_KEYWORD_LENGTH) {
+                kw = kw.substring(0, CURSOR_MAX_KEYWORD_LENGTH);
+            }
+        }
+
+        LocalDateTime cursorTime = CURSOR_TAIL_TIME;
+        long cursorId = Long.MAX_VALUE;
+        if (cursor != null && !cursor.isBlank()) {
+            CursorCodec.Cursor decoded = CursorCodec.decode(cursor);
+            cursorTime = decoded.publishTime();
+            cursorId = decoded.id();
+        }
+
+        // 多取一条用于判断是否还有下一页，避免额外的 count 查询
+        List<Article> rows = articleRepository.findPublicArticlesAfterCursor(
+                ArticleStatus.PUBLISHED,
+                hasCategory ? categoryId : null,
+                kw,
+                cursorTime,
+                cursorId,
+                PageRequest.of(0, size + 1));
+
+        if (rows.isEmpty()) {
+            return CursorPageResult.empty();
+        }
+
+        boolean hasMore = rows.size() > size;
+        List<Article> items = hasMore ? new ArrayList<>(rows.subList(0, size)) : rows;
+        fillAuthorNames(items);
+
+        // 游标只在确实还有下一页时返回，避免前端多发一次空请求
+        String nextCursor = null;
+        if (hasMore) {
+            Article last = items.get(items.size() - 1);
+            nextCursor = CursorCodec.encode(last.getPublishTime(), last.getId());
+        }
+        return CursorPageResult.of(items, nextCursor, hasMore);
     }
 
     @Override

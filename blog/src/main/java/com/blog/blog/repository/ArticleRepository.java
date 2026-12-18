@@ -52,6 +52,24 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
     List<Article> findPublicArticlesByUserId(@Param("userId") Long userId,
                                              @Param("status") ArticleStatus status);
 
+    /**
+     * 游标分页（keyset）：按 (publishTime, id) 严格小于游标取下一页，避免深分页 offset 扫描。
+     * 首屏可用哨兵游标（时间取最大值、ID 取 Long.MAX_VALUE）复用同一条语句，保证边界行为一致；
+     * publishTime 为空的历史/异常数据不参与游标分页（公开文章发布链路必定写入 publishTime）。
+     */
+    @Query("SELECT a FROM Article a WHERE a.deleted = false AND a.status = :status " +
+           "AND (:cid IS NULL OR a.categoryId = :cid) " +
+           "AND (:kw IS NULL OR a.title LIKE CONCAT('%', :kw, '%')) " +
+           "AND a.publishTime IS NOT NULL " +
+           "AND (a.publishTime < :cursorTime OR (a.publishTime = :cursorTime AND a.id < :cursorId)) " +
+           "ORDER BY a.publishTime DESC, a.id DESC")
+    List<Article> findPublicArticlesAfterCursor(@Param("status") ArticleStatus status,
+                                                @Param("cid") String categoryId,
+                                                @Param("kw") String keyword,
+                                                @Param("cursorTime") LocalDateTime cursorTime,
+                                                @Param("cursorId") Long cursorId,
+                                                Pageable pageable);
+
     @Query("SELECT a FROM Article a WHERE a.deleted = false AND a.status = :status " +
            "ORDER BY a.viewCount DESC")
     List<Article> findTopPublicByViews(@Param("status") ArticleStatus status, Pageable pageable);

@@ -9,6 +9,7 @@ import com.blog.blog.entity.ArticleOperationLog;
 import com.blog.blog.entity.ArticleStatus;
 import com.blog.blog.service.ArticleOperationLogService;
 import com.blog.blog.service.ArticleService;
+import com.blog.blog.vo.CursorPageResult;
 import com.blog.blog.vo.PageResult;
 import org.redisson.api.RLock;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -282,6 +283,19 @@ public class ArticleController {
             @RequestParam(required = false) String keyword) {
         PageResult<Article> articles = articleService.getAllArticlesPage(page, size, categoryId, keyword);
         return Result.success(articles);
+    }
+
+    /**
+     * 游标分页：cursor 为空表示取首页，返回的 nextCursor 为空表示已到末尾。
+     * 与 /list 的页码分页并存，前端可逐步切换到"加载更多"。
+     */
+    @GetMapping("/cursor")
+    public Result<CursorPageResult<Article>> getArticlesByCursor(
+            @RequestParam(defaultValue = "10") int limit,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) String categoryId,
+            @RequestParam(required = false) String keyword) {
+        return Result.success(articleService.getPublicArticlesByCursor(limit, cursor, categoryId, keyword));
     }
 
     @GetMapping("/user/{userId}")

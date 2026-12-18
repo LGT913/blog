@@ -2,6 +2,7 @@ package com.blog.blog.service;
 
 import com.blog.blog.entity.Article;
 import com.blog.blog.entity.ArticleStatus;
+import com.blog.blog.vo.CursorPageResult;
 import com.blog.blog.vo.PageResult;
 
 import java.time.LocalDateTime;
@@ -77,6 +78,13 @@ public interface ArticleService {
     // categoryId 为空时查询全部，不为空时按分类筛选
     // keyword 为空时不搜索，不为空时按标题/内容模糊搜索
     PageResult<Article> getAllArticlesPage(int page, int size, String categoryId, String keyword);
+
+    /**
+     * 游标分页查询公开文章（keyset），供"加载更多"场景使用。
+     * cursor 为空表示取首页；返回 nextCursor 为空表示没有下一页。
+     */
+    CursorPageResult<Article> getPublicArticlesByCursor(int limit, String cursor,
+                                                        String categoryId, String keyword);
 
     // 文章详情页访问时调用：Redis 阅读量 +1，并标记该文章为脏（待同步到 DB）
     void incrementViewCount(Long articleId);
