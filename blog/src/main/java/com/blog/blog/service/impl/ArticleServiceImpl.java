@@ -42,6 +42,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -66,6 +67,14 @@ public class ArticleServiceImpl implements ArticleService {
     /** 首屏哨兵游标：大于任何真实发布时间，保证首屏与后续页走同一条 SQL */
     private static final LocalDateTime CURSOR_TAIL_TIME =
             LocalDateTime.of(9999, 12, 31, 23, 59, 59, 999_999_000);
+
+    /** 搜索关键词长度上限与单页条数上限 */
+    private static final int SEARCH_MAX_KEYWORD_LENGTH = 50;
+    private static final int SEARCH_MAX_SIZE = 50;
+    /** ngram 默认分词长度为 2，短于该长度的关键词无法命中全文索引，需回退 LIKE */
+    private static final int SEARCH_MIN_FULLTEXT_LENGTH = 2;
+    /** 布尔模式全文检索的保留字符，清洗后再拼进短语查询 */
+    private static final Pattern SEARCH_UNSAFE_CHARS = Pattern.compile("[+\\-*\"()~<>@\\\\]");
 
     /** 当前实例正在进行缓存重建的文章 ID，用于同一实例内的重建去重 */
     private final Set<Long> rebuildingArticleIds = ConcurrentHashMap.newKeySet();
@@ -460,6 +469,53 @@ public class ArticleServiceImpl implements ArticleService {
             nextCursor = CursorCodec.encode(last.getPublishTime(), last.getId());
         }
         return CursorPageResult.of(items, nextCursor, hasMore);
+    }
+
+    @Override
+    public PageResult<Article> searchArticles(int page, int size, String keyword) {
+        if (keyword == null || keyword.trim().isEmpty()) {
+            return PageResult.empty(Math.max(page, 0), size);
+        }
+
+        String kw = keyword.trim();
+        if (kw.length() > SEARCH_MAX_KEYWORD_LENGTH) {
+            kw = kw.substring(0, SEARCH_MAX_KEYWORD_LENGTH);
+        }
+        int safePage = Math.max(page, 0);
+        int safeSize = size <= 0 ? 10 : Math.min(size, SEARCH_MAX_SIZE);
+
+        // 布尔模式短语检索中 + - * " ( ) ~ < > @ 等是操作符，必须剔除，否则会被当成查询语法
+        kw = SEARCH_UNSAFE_CHARS.matcher(kw).replaceAll(" ").trim();
+
+        // 单字关键词命中不了 ngram 分词，直接走 LIKE，避免返回空结果
+        if (kw.length() < SEARCH_MIN_FULLTEXT_LENGTH) {
+            return getAllArticlesPage(safePage, safeSize, null, keyword.trim());
+        }
+
+        // 空格分隔的多个词按"全部命中"构造布尔短语，单次输入也保持短语精确匹配
+        String expression = Arrays.stream(kw.split("\\s+"))
+                .filter(token -> !token.isEmpty())
+                .map(token -> "+\"" + token + "\"")
+                .collect(Collectors.joining(" "));
+        if (expression.isEmpty()) {
+            return getAllArticlesPage(safePage, safeSize, null, keyword.trim());
+        }
+
+        List<Article> items = articleRepository.searchPublicByFulltext(
+                ArticleStatus.PUBLISHED.name(),
+                "",
+                expression,
+                safeSize,
+                safePage * safeSize);
+
+        // 无命中时不再额外 count，减少一次全表匹配
+        long total = items.isEmpty() ? 0L : articleRepository.countPublicByFulltext(
+                ArticleStatus.PUBLISHED.name(), "", expression);
+        if (!items.isEmpty()) {
+            fillAuthorNames(items);
+        }
+        // 搜索词分散，缓存命中率低且易被构造请求污染，这里只缓存普通列表页
+        return PageResult.of(items, total, safePage, safeSize);
     }
 
     @Override

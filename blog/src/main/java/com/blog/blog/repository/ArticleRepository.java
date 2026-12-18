@@ -47,6 +47,35 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
                                      @Param("kw") String keyword,
                                      Pageable pageable);
 
+    /**
+     * 全文检索（MySQL FULLTEXT + ngram）：只返回已发布且未删除的文章。
+     * expr 为已清洗并拼接好的布尔表达式（如 +"博客" +"演示"），由服务层按空格拆分构造，
+     * 避免自然语言模式按单个 ngram 词元"任一命中"造成大量误召回；
+     * categoryId 传空串表示不按分类过滤，避免原生 SQL 中 NULL 参数的类型推断问题；
+     * MATCH 列必须与 V2__article_fulltext_search.sql 中的索引列一致。
+     */
+    @Query(value = "SELECT * FROM article WHERE deleted = 0 AND status = :status " +
+                   "AND (:cid = '' OR category_id = :cid) " +
+                   "AND MATCH(title, content) AGAINST (:expr IN BOOLEAN MODE) " +
+                   "ORDER BY MATCH(title, content) AGAINST (:expr IN BOOLEAN MODE) DESC, " +
+                   "publish_time DESC, id DESC " +
+                   "LIMIT :limit OFFSET :offset",
+           nativeQuery = true)
+    List<Article> searchPublicByFulltext(@Param("status") String status,
+                                         @Param("cid") String categoryId,
+                                         @Param("expr") String expression,
+                                         @Param("limit") int limit,
+                                         @Param("offset") int offset);
+
+    /** 全文检索命中总数，条件必须与 searchPublicByFulltext 保持一致 */
+    @Query(value = "SELECT COUNT(*) FROM article WHERE deleted = 0 AND status = :status " +
+                   "AND (:cid = '' OR category_id = :cid) " +
+                   "AND MATCH(title, content) AGAINST (:expr IN BOOLEAN MODE)",
+           nativeQuery = true)
+    long countPublicByFulltext(@Param("status") String status,
+                               @Param("cid") String categoryId,
+                               @Param("expr") String expression);
+
     @Query("SELECT a FROM Article a WHERE a.deleted = false AND a.status = :status " +
            "AND a.userId = :userId ORDER BY a.publishTime DESC, a.id DESC")
     List<Article> findPublicArticlesByUserId(@Param("userId") Long userId,

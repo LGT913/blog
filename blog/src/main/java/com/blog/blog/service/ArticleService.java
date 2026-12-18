@@ -86,6 +86,11 @@ public interface ArticleService {
     CursorPageResult<Article> getPublicArticlesByCursor(int limit, String cursor,
                                                         String categoryId, String keyword);
 
+    /**
+     * 文章搜索：优先走 MySQL 全文索引（相关度排序），关键词过短无法命中 ngram 分词时回退 LIKE 查询。
+     */
+    PageResult<Article> searchArticles(int page, int size, String keyword);
+
     // 文章详情页访问时调用：Redis 阅读量 +1，并标记该文章为脏（待同步到 DB）
     void incrementViewCount(Long articleId);
 

@@ -323,20 +323,12 @@ public class ArticleController {
         return Result.success(articleService.getArticleRankingByLatest());
     }
 
-    // 文章搜索（语义化入口，内部复用 getAllArticlesPage，避免逻辑重复）
+    // 文章搜索（语义化入口，内部走全文索引，短关键词自动回退 LIKE）
     @GetMapping("/search")
     public Result<PageResult<Article>> search(
             @RequestParam String keyword,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        if (keyword == null || keyword.trim().isEmpty()) {
-            return Result.success(PageResult.empty(page, size));
-        }
-        String kw = keyword.trim();
-        if (kw.length() > 50) {
-            kw = kw.substring(0, 50);
-        }
-        PageResult<Article> result = articleService.getAllArticlesPage(page, size, null, kw);
-        return Result.success(result);
+        return Result.success(articleService.searchArticles(page, size, keyword));
     }
 }
