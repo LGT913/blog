@@ -1,60 +1,42 @@
 package com.blog.blog.controller;
 
-import com.blog.blog.common.constant.BlogCacheConstants;
 import com.blog.blog.common.result.Result;
 import com.blog.blog.common.security.UserPrincipal;
-import com.blog.blog.common.util.RedisUtil;
-import com.blog.blog.entity.Article;
-import com.blog.blog.entity.BrowseHistory;
-import com.blog.blog.repository.ArticleRepository;
-import com.blog.blog.repository.BrowseHistoryRepository;
+import com.blog.blog.service.BrowseHistoryService;
+import com.blog.blog.vo.ArticleBriefVO;
+import com.blog.blog.vo.PageResult;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.*;
-import java.util.stream.Collectors;
-
+/**
+ * 浏览历史：以数据库为权威来源（已按用户+文章去重），支持分页、单条删除与清空
+ */
 @RestController
 @RequestMapping("/api/user")
 @RequiredArgsConstructor
 public class UserHistoryController {
 
-    private final RedisUtil redisUtil;
-    private final ArticleRepository articleRepository;
-    private final BrowseHistoryRepository browseHistoryRepository;
+    private final BrowseHistoryService browseHistoryService;
 
     @GetMapping("/history")
-    public Result<List<Article>> getHistory(
+    public Result<PageResult<ArticleBriefVO>> getHistory(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @AuthenticationPrincipal UserPrincipal principal) {
+        return Result.success(browseHistoryService.page(principal.getUserId(), page, size));
+    }
 
-        Long userId = principal.getUserId();
-        String historyKey = BlogCacheConstants.USER_HISTORY_KEY + userId;
+    @DeleteMapping("/history/{articleId}")
+    public Result<String> deleteOne(@PathVariable Long articleId,
+                                    @AuthenticationPrincipal UserPrincipal principal) {
+        browseHistoryService.deleteOne(principal.getUserId(), articleId);
+        return Result.success("已删除");
+    }
 
-        // 优先从 Redis 读取
-        List<Object> articleIds = redisUtil.lRange(historyKey, page * size, (page + 1) * size - 1);
-        if (articleIds != null && !articleIds.isEmpty()) {
-            List<Long> ids = articleIds.stream()
-                    .map(id -> Long.valueOf(id.toString()))
-                    .collect(Collectors.toList());
-            Map<Long, Article> orderedMap = new LinkedHashMap<>();
-            for (Long id : ids) {
-                articleRepository.findById(id).ifPresent(a -> orderedMap.put(id, a));
-            }
-            return Result.success(new ArrayList<>(orderedMap.values()));
-        }
-
-        // Redis 无数据 → 回源 DB
-        Page<BrowseHistory> historyPage = browseHistoryRepository
-                .findByUserIdOrderByBrowseTimeDesc(userId, PageRequest.of(page, size));
-        List<Article> articles = historyPage.getContent().stream()
-                .map(h -> articleRepository.findById(h.getArticleId()).orElse(null))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toList());
-        return Result.success(articles);
+    @DeleteMapping("/history")
+    public Result<String> clear(@AuthenticationPrincipal UserPrincipal principal) {
+        browseHistoryService.clear(principal.getUserId());
+        return Result.success("已清空浏览历史");
     }
 }

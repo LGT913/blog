@@ -1,15 +1,22 @@
 package com.blog.blog.controller;
 
+import com.blog.blog.common.constant.BlogCacheConstants;
+import com.blog.blog.common.security.UserPrincipal;
 import com.blog.blog.common.util.JwtUtil;
 import com.blog.blog.common.util.RedisUtil;
 import com.blog.blog.common.result.Result;
+import com.blog.blog.dto.PasswordChangeRequest;
+import com.blog.blog.dto.ProfileUpdateRequest;
 import com.blog.blog.entity.User;
 import com.blog.blog.repository.UserRepository;
+import com.blog.blog.service.UserProfileService;
 import com.blog.blog.service.UserService;
+import com.blog.blog.vo.UserProfileVO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
@@ -20,10 +27,12 @@ import java.util.Map;
 public class UserController {
     private static final Logger log = LoggerFactory.getLogger(UserController.class);
     private static final String TOKEN_BLACKLIST_KEY = "blog:jwt:blacklist:";
-    private static final String USER_DISABLED_KEY = "blog:user:disabled:";
 
     @Autowired
     private UserService userService;
+
+    @Autowired
+    private UserProfileService userProfileService;
 
     @Autowired
     private JwtUtil jwtUtil;
@@ -35,9 +44,9 @@ public class UserController {
     private RedisUtil redisUtil;
 
     @PostMapping("/register")
-    public Result<User> register(@RequestBody User user) {
+    public Result<UserProfileVO> register(@RequestBody User user) {
             User registeredUser=userService.register(user.getUsername(),user.getPassword(),user.getNickname());
-            return Result.success(registeredUser);
+            return Result.success(userProfileService.toVO(registeredUser));
     }
 
     @PostMapping("/login")
@@ -45,7 +54,8 @@ public class UserController {
         User loggedInUser = userService.login(loginRequest.getUsername(), loginRequest.getPassword());
         String token = jwtUtil.generateToken(loggedInUser.getId(), loggedInUser.getRole().name());
         Map<String, Object> data = new HashMap<>();
-        data.put("user", loggedInUser);
+        // 只返回不含密码哈希的视图，避免登录响应泄露凭证
+        data.put("user", userProfileService.toVO(loggedInUser));
         data.put("token", token);
         return Result.success(data);
     }
@@ -81,7 +91,7 @@ public class UserController {
         userRepository.save(user);
         // 第二步：写入 Redis（加速认证，Filter 只查 Redis 不查 DB）
         try {
-            redisUtil.set(USER_DISABLED_KEY + userId, "1");
+            redisUtil.set(BlogCacheConstants.USER_DISABLED_KEY + userId, "1");
         } catch (Exception e) {
             // Redis 写入失败不阻断 DB 操作，启动时 DisabledUserLoader 会从 DB 恢复
             log.error("Redis 写入禁用标记失败，用户ID：{}，启动时将自动恢复", userId, e);
@@ -98,10 +108,30 @@ public class UserController {
         user.setEnabled(true);
         userRepository.save(user);
         try {
-            redisUtil.del(USER_DISABLED_KEY + userId);
+            redisUtil.del(BlogCacheConstants.USER_DISABLED_KEY + userId);
         } catch (Exception e) {
             log.error("Redis 删除禁用标记失败，用户ID：{}", userId, e);
         }
         return Result.success("账号已恢复");
+    }
+
+    // ==================== 个人资料 / 账号安全 ====================
+
+    @GetMapping("/me")
+    public Result<UserProfileVO> me(@AuthenticationPrincipal UserPrincipal principal) {
+        return Result.success(userProfileService.getProfile(principal.getUserId()));
+    }
+
+    @PutMapping("/me/profile")
+    public Result<UserProfileVO> updateProfile(@AuthenticationPrincipal UserPrincipal principal,
+                                               @RequestBody ProfileUpdateRequest request) {
+        return Result.success(userProfileService.updateProfile(principal.getUserId(), request));
+    }
+
+    @PutMapping("/me/password")
+    public Result<String> changePassword(@AuthenticationPrincipal UserPrincipal principal,
+                                         @RequestBody PasswordChangeRequest request) {
+        userProfileService.changePassword(principal.getUserId(), request);
+        return Result.success("密码修改成功");
     }
 }
