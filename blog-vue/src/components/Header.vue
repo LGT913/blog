@@ -1,9 +1,9 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '../store/user'
 import { useSiteStore } from '../store/site'
-import { userApi } from '../api'
+import { userApi, notificationApi } from '../api'
 
 const emit = defineEmits(['open-login', 'open-register'])
 
@@ -18,9 +18,44 @@ const closeTimer = ref(null)
 const navItems = computed(() => {
   const items = [
     { path: '/', label: '首页' },
+    { path: '/notices', label: '公告' },
     { path: '/ranking', label: '排行榜' }
   ]
   return items
+})
+
+// 未读通知数量：登录后轮询，刷新页面也能恢复
+const unreadCount = ref(0)
+let unreadTimer = null
+
+const fetchUnread = async () => {
+  if (!userStore.state.isLoggedIn) {
+    unreadCount.value = 0
+    return
+  }
+  try {
+    const data = await notificationApi.unreadCount()
+    unreadCount.value = data?.count || 0
+  } catch (e) {
+    // 通知数量获取失败不阻断页面
+  }
+}
+
+watch(() => userStore.state.isLoggedIn, (loggedIn) => {
+  if (loggedIn) {
+    fetchUnread()
+  } else {
+    unreadCount.value = 0
+  }
+})
+
+onMounted(() => {
+  fetchUnread()
+  unreadTimer = setInterval(fetchUnread, 60000)
+})
+
+onUnmounted(() => {
+  if (unreadTimer) clearInterval(unreadTimer)
 })
 
 const currentPath = computed(() => router.currentRoute.value.path)
@@ -111,6 +146,13 @@ const navigateTo = (path) => {
             </svg>
             写文章
           </button>
+          <button class="bell-btn" title="消息通知" @click="router.push('/profile/notifications')">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+            <span v-if="unreadCount > 0" class="bell-badge">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
+          </button>
           <div class="user-dropdown" @mouseleave="closeDropdown">
             <button class="avatar-btn" @click="toggleDropdown" @mouseenter="cancelCloseDropdown">
               <div class="avatar">
@@ -189,6 +231,9 @@ const navigateTo = (path) => {
         <template v-if="userStore.state.isLoggedIn">
           <button class="mobile-nav-item" @click="navigateTo('/create')">写文章</button>
           <button class="mobile-nav-item" @click="navigateTo('/profile')">个人中心</button>
+          <button class="mobile-nav-item" @click="navigateTo('/profile/notifications')">
+            消息通知{{ unreadCount > 0 ? `（${unreadCount}）` : '' }}
+          </button>
           <button v-if="userStore.isAdmin.value" class="mobile-nav-item" @click="navigateTo('/admin')">管理面板</button>
           <button class="mobile-nav-item logout" @click="handleLogout">退出登录</button>
         </template>
@@ -335,6 +380,39 @@ const navigateTo = (path) => {
 }
 
 /* 用户下拉菜单 */
+.bell-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  color: var(--color-text-secondary);
+  transition: all var(--transition-fast);
+}
+
+.bell-btn:hover {
+  color: var(--color-primary);
+  background: var(--color-bg-hover);
+}
+
+.bell-badge {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  color: #141616;
+  background: var(--color-primary);
+  border-radius: var(--radius-full);
+  font-weight: var(--font-weight-semibold);
+}
+
 .user-dropdown {
   position: relative;
 }

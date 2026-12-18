@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSiteStore } from '../store/site'
-import { articleApi, categoryApi } from '../api'
+import { articleApi, categoryApi, noticeApi } from '../api'
 import ArticleCard from '../components/ArticleCard.vue'
 
 const router = useRouter()
@@ -21,6 +21,35 @@ const totalElements = ref(0)
 const totalPages = ref(0)
 
 let searchTimer = null
+
+// ========== 首页公告条 ==========
+const announcement = ref(null)
+const announcementClosed = ref(false)
+const ANNOUNCEMENT_CLOSED_KEY = 'blog_announcement_closed'
+
+const loadAnnouncement = async () => {
+  try {
+    const notices = await noticeApi.publicList()
+    const first = (notices || [])[0]
+    if (!first) return
+    const closedId = sessionStorage.getItem(ANNOUNCEMENT_CLOSED_KEY)
+    if (closedId && Number(closedId) === first.id) {
+      announcementClosed.value = true
+    }
+    announcement.value = first
+  } catch (e) {
+    // 公告加载失败不影响首页主流程
+  }
+}
+
+const closeAnnouncement = () => {
+  announcementClosed.value = true
+  if (announcement.value) {
+    sessionStorage.setItem(ANNOUNCEMENT_CLOSED_KEY, String(announcement.value.id))
+  }
+}
+
+onMounted(() => loadAnnouncement())
 
 // ========== 分类标签滚动 ==========
 const categoryNavRef = ref(null)
@@ -203,6 +232,12 @@ onUnmounted(() => {
 
 <template>
   <div class="page">
+    <div v-if="announcement && !announcementClosed" class="announcement-bar">
+      <span class="announcement-tag">公告</span>
+      <span class="announcement-text">{{ announcement.title }}</span>
+      <button class="announcement-link" @click="router.push(`/notice/${announcement.id}`)">查看详情</button>
+      <button class="announcement-close" title="本次访问不再提示" @click="closeAnnouncement">×</button>
+    </div>
     <section class="hero">
       <div class="hero-bg"></div>
       <div class="hero-inner">
@@ -402,6 +437,54 @@ onUnmounted(() => {
 
 <style scoped>
 .page { min-height: 100vh; display: flex; flex-direction: column; }
+
+.announcement-bar {
+  max-width: var(--max-width);
+  margin: var(--space-4) auto 0;
+  padding: 10px var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  background: rgba(126, 200, 160, 0.08);
+  border: 1px solid rgba(126, 200, 160, 0.25);
+  border-radius: var(--radius-md);
+}
+
+.announcement-tag {
+  flex-shrink: 0;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  color: #141616;
+  background: var(--color-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.announcement-text {
+  flex: 1;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.announcement-link {
+  flex-shrink: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-primary);
+}
+
+.announcement-close {
+  flex-shrink: 0;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--color-text-muted);
+}
+
+.announcement-close:hover {
+  color: var(--color-text-primary);
+}
 
 .hero {
   position: relative;

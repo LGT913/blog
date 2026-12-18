@@ -11,6 +11,36 @@ const adminLinks = [
     icon: 'folder'
   },
   {
+    title: '文章管理',
+    desc: '全站文章管理、定时发布补偿与操作审计',
+    path: '/admin/articles',
+    icon: 'file'
+  },
+  {
+    title: '评论审核',
+    desc: '审核待处理评论、置顶优质评论、删除违规内容',
+    path: '/admin/comments',
+    icon: 'comment'
+  },
+  {
+    title: '举报处理',
+    desc: '查看举报证据，执行删除、警告、封禁并记录处理人',
+    path: '/admin/reports',
+    icon: 'flag'
+  },
+  {
+    title: '公告管理',
+    desc: '公告草稿、发布、下架、定时生效与置顶',
+    path: '/admin/announcements',
+    icon: 'bell'
+  },
+  {
+    title: '数据看板',
+    desc: '核心指标、趋势、热门文章与待处理事项',
+    path: '/admin/stats',
+    icon: 'chart'
+  },
+  {
     title: '站点配置',
     desc: '修改站点名称、Logo、版权等信息',
     path: '/admin/config',
@@ -20,6 +50,11 @@ const adminLinks = [
 
 const iconMap = {
   folder: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z',
+  file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5',
+  comment: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
+  flag: 'M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7',
+  bell: 'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0',
+  chart: 'M3 3v18h18M18 17V9M13 17V5M8 17v-3',
   settings: 'M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z'
 }
 </script>

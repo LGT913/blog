@@ -1,44 +1,126 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '../store/user'
 import { articleApi } from '../api'
+import ProfileTabs from '../components/ProfileTabs.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
 
+const tabs = [
+  { key: 'ALL', label: '全部' },
+  { key: 'PUBLISHED', label: '已发布' },
+  { key: 'DRAFT', label: '草稿' },
+  { key: 'OFFLINE', label: '已下架' },
+  { key: 'RECYCLE', label: '回收站' }
+]
+
+const activeTab = ref('ALL')
 const articles = ref([])
 const loading = ref(true)
 const error = ref('')
 
-const fetchUserArticles = async () => {
+// 请求序号：快速切换 Tab 时丢弃先发后至的过期响应
+let fetchSeq = 0
+
+const fetchArticles = async () => {
   const user = userStore.state.user
   if (!user) return
+  const seq = ++fetchSeq
   loading.value = true
   error.value = ''
   try {
-    const data = await articleApi.getUserArticles(user.id)
+    const data = activeTab.value === 'RECYCLE'
+      ? await articleApi.recycle()
+      : await articleApi.mine(activeTab.value === 'ALL' ? '' : activeTab.value)
+    if (seq !== fetchSeq) return
     articles.value = Array.isArray(data) ? data : []
   } catch (e) {
+    if (seq !== fetchSeq) return
     error.value = e.message || '获取文章列表失败'
     articles.value = []
   } finally {
-    loading.value = false
+    if (seq === fetchSeq) loading.value = false
   }
 }
 
-const handleDelete = async (id) => {
-  if (!confirm('确定要删除这篇文章吗？')) return
+const switchTab = (key) => {
+  if (activeTab.value === key) return
+  activeTab.value = key
+}
+
+const statusLabel = (status) => {
+  if (status === 'PUBLISHED') return '已发布'
+  if (status === 'OFFLINE') return '已下架'
+  return '草稿'
+}
+
+const handleEdit = (article) => {
+  router.push(`/create?id=${article.id}`)
+}
+
+const handleView = (article) => {
+  if (article.status === 'PUBLISHED') {
+    router.push(`/article/${article.id}`)
+  }
+}
+
+const handleDelete = async (article) => {
+  if (!confirm('移入回收站后读者将无法访问，确定继续吗？')) return
   try {
-    await articleApi.delete(id)
-    articles.value = articles.value.filter(a => String(a.id) !== String(id))
+    await articleApi.delete(article.id)
+    articles.value = articles.value.filter(a => String(a.id) !== String(article.id))
   } catch (e) {
     alert(e.message || '删除失败')
   }
 }
 
-const handleEdit = (article) => {
-  router.push(`/create?id=${article.id}`)
+const handlePublish = async (article) => {
+  try {
+    await articleApi.publish(article.id)
+    await fetchArticles()
+  } catch (e) {
+    alert(e.message || '发布失败')
+  }
+}
+
+const handleOffline = async (article) => {
+  if (!confirm('确定下架这篇文章吗？下架后读者将无法访问。')) return
+  try {
+    await articleApi.offline(article.id)
+    await fetchArticles()
+  } catch (e) {
+    alert(e.message || '下架失败')
+  }
+}
+
+const handleRetrySchedule = async (article) => {
+  try {
+    await articleApi.retrySchedule(article.id)
+    await fetchArticles()
+  } catch (e) {
+    alert(e.message || '重试发布失败')
+  }
+}
+
+const handleRestore = async (article) => {
+  try {
+    await articleApi.restore(article.id)
+    articles.value = articles.value.filter(a => String(a.id) !== String(article.id))
+  } catch (e) {
+    alert(e.message || '恢复失败')
+  }
+}
+
+const handlePermanentDelete = async (article) => {
+  if (!confirm('彻底删除后无法恢复，确定继续吗？')) return
+  try {
+    await articleApi.permanentDelete(article.id)
+    articles.value = articles.value.filter(a => String(a.id) !== String(article.id))
+  } catch (e) {
+    alert(e.message || '彻底删除失败')
+  }
 }
 
 const formatTime = (time) => {
@@ -59,12 +141,19 @@ const formatTime = (time) => {
   }
 }
 
+const formatDateTime = (time) => {
+  if (!time) return ''
+  return String(time).replace('T', ' ').slice(0, 16)
+}
+
+watch(activeTab, fetchArticles)
+
 onMounted(() => {
   if (!userStore.state.isLoggedIn) {
     router.push('/')
     return
   }
-  fetchUserArticles()
+  fetchArticles()
 })
 </script>
 
@@ -83,6 +172,8 @@ onMounted(() => {
           <h1 class="page-title">个人中心</h1>
         </div>
 
+        <ProfileTabs />
+
         <div v-if="userStore.state.user" class="profile-card">
           <div class="avatar">
             {{ userStore.state.user.nickname?.charAt(0).toUpperCase() || 'U' }}
@@ -98,11 +189,20 @@ onMounted(() => {
               加入于 {{ userStore.state.user.createTime ? formatTime(userStore.state.user.createTime) : '--' }}
             </p>
           </div>
+          <button class="write-btn" @click="router.push('/create')">写文章</button>
         </div>
 
         <div class="section">
           <div class="section-header">
-            <h3 class="section-title">我的文章</h3>
+            <div class="tabs">
+              <button
+                v-for="tab in tabs"
+                :key="tab.key"
+                class="tab"
+                :class="{ active: activeTab === tab.key }"
+                @click="switchTab(tab.key)"
+              >{{ tab.label }}</button>
+            </div>
             <span class="count-badge">{{ articles.length }} 篇</span>
           </div>
 
@@ -122,7 +222,7 @@ onMounted(() => {
               </svg>
             </div>
             <p class="empty-text">{{ error }}</p>
-            <button class="retry-btn" @click="fetchUserArticles">重新加载</button>
+            <button class="retry-btn" @click="fetchArticles">重新加载</button>
           </div>
 
           <div v-else-if="articles.length === 0" class="empty-state">
@@ -132,9 +232,15 @@ onMounted(() => {
                 <polyline points="14 2 14 8 20 8"></polyline>
               </svg>
             </div>
-            <p class="empty-text">还没有发布过文章</p>
-            <p class="empty-desc">去写你的第一篇文章吧</p>
-            <button class="retry-btn" @click="router.push('/create')">写文章</button>
+            <template v-if="activeTab === 'RECYCLE'">
+              <p class="empty-text">回收站是空的</p>
+              <p class="empty-desc">删除的文章会先放到这里，可随时恢复</p>
+            </template>
+            <template v-else>
+              <p class="empty-text">这里还没有文章</p>
+              <p class="empty-desc">去写你的第一篇文章吧</p>
+              <button class="retry-btn" @click="router.push('/create')">写文章</button>
+            </template>
           </div>
 
           <div v-else class="article-list">
@@ -142,27 +248,60 @@ onMounted(() => {
               v-for="article in articles"
               :key="article.id"
               class="article-item"
-              @click="router.push(`/article/${article.id}`)"
             >
-              <div class="article-main">
-                <h4 class="article-title">{{ article.title }}</h4>
-                <span class="article-date">{{ formatTime(article.createTime) }}</span>
+              <div class="article-main" @click="handleView(article)">
+                <h4 class="article-title" :class="{ muted: article.status !== 'PUBLISHED' }">
+                  {{ article.title }}
+                </h4>
+                <span class="status-tag" :class="(article.status || 'DRAFT').toLowerCase()">
+                  {{ activeTab === 'RECYCLE' ? '回收站' : statusLabel(article.status) }}
+                </span>
+                <span v-if="article.scheduledPublishTime" class="article-date schedule">
+                  定时 {{ formatDateTime(article.scheduledPublishTime) }}
+                </span>
+                <span
+                  v-if="article.scheduleLastError"
+                  class="article-date failed"
+                  :title="article.scheduleLastError"
+                >定时发布失败{{ article.scheduleRetryCount ? `（${article.scheduleRetryCount} 次）` : '' }}</span>
+                <span v-else class="article-date">{{ formatTime(article.updateTime || article.createTime) }}</span>
               </div>
               <div class="article-actions">
-                <button class="action-btn edit" @click.stop="handleEdit(article)">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 20h9"></path>
-                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
-                  </svg>
-                  编辑
-                </button>
-                <button class="action-btn delete" @click.stop="handleDelete(article.id)">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3 6 5 6 21 6"></polyline>
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                  </svg>
-                  删除
-                </button>
+                <template v-if="activeTab === 'RECYCLE'">
+                  <button class="action-btn edit" @click.stop="handleRestore(article)">恢复</button>
+                  <button class="action-btn delete" @click.stop="handlePermanentDelete(article)">彻底删除</button>
+                </template>
+                <template v-else>
+                  <button class="action-btn edit" @click.stop="handleEdit(article)">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 20h9"></path>
+                      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                    </svg>
+                    编辑
+                  </button>
+                  <button
+                    v-if="article.status === 'DRAFT' && article.scheduleLastError"
+                    class="action-btn retry"
+                    @click.stop="handleRetrySchedule(article)"
+                  >重试发布</button>
+                  <button
+                    v-if="article.status !== 'PUBLISHED'"
+                    class="action-btn publish"
+                    @click.stop="handlePublish(article)"
+                  >发布</button>
+                  <button
+                    v-else
+                    class="action-btn offline"
+                    @click.stop="handleOffline(article)"
+                  >下架</button>
+                  <button class="action-btn delete" @click.stop="handleDelete(article)">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="3 6 5 6 21 6"></polyline>
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
+                    删除
+                  </button>
+                </template>
               </div>
             </div>
           </div>
@@ -282,6 +421,19 @@ onMounted(() => {
   color: var(--color-text-muted);
 }
 
+.write-btn {
+  padding: 10px 22px;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: #ffffff;
+  background: var(--color-primary);
+  border-radius: var(--radius-md);
+  transition: background var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.write-btn:hover { background: var(--color-primary-hover); }
+
 .section {
   background: var(--color-bg-card);
   border: 1px solid var(--color-border-light);
@@ -296,13 +448,26 @@ onMounted(() => {
   margin-bottom: var(--space-5);
   padding-bottom: var(--space-4);
   border-bottom: 1px solid var(--color-border-light);
+  gap: var(--space-4);
+  flex-wrap: wrap;
 }
 
-.section-title {
-  font-size: var(--font-size-lg);
+.tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.tab {
+  padding: 6px 14px;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  border-radius: var(--radius-full);
+  transition: all var(--transition-fast);
+}
+
+.tab:hover { background: var(--color-bg-hover, #2a2b30); }
+
+.tab.active {
+  color: var(--color-primary);
+  background: var(--color-primary-light);
   font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
-  font-family: var(--font-serif);
 }
 
 .count-badge {
@@ -396,7 +561,6 @@ onMounted(() => {
   padding: var(--space-4);
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-md);
-  cursor: pointer;
   transition: all var(--transition-fast);
   gap: var(--space-4);
 }
@@ -409,9 +573,10 @@ onMounted(() => {
 .article-main {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
   min-width: 0;
   flex: 1;
+  cursor: pointer;
 }
 
 .article-title {
@@ -423,16 +588,33 @@ onMounted(() => {
   text-overflow: ellipsis;
 }
 
-.article-item:hover .article-title {
-  color: var(--color-primary);
+.article-title.muted { color: var(--color-text-secondary); }
+
+.article-main:hover .article-title { color: var(--color-primary); }
+
+.status-tag {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  font-size: 11px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-hover, #2a2b30);
+  color: var(--color-text-muted);
 }
+
+.status-tag.published { color: var(--color-primary); background: var(--color-primary-light); }
+.status-tag.offline { color: var(--color-error); background: var(--color-error-light); }
 
 .article-date {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   white-space: nowrap;
   flex-shrink: 0;
+  margin-left: auto;
 }
+
+.article-date.schedule { color: var(--color-primary); }
+.article-date.failed { color: #e5484d; }
+.action-btn.retry { color: #e5484d; }
 
 .article-actions {
   display: flex;
@@ -457,18 +639,28 @@ onMounted(() => {
   background: var(--color-primary-light);
 }
 
-.action-btn.edit:hover {
-  background: var(--color-primary-lighter);
+.action-btn.edit:hover { background: var(--color-primary-lighter); }
+
+.action-btn.publish {
+  color: #ffffff;
+  background: var(--color-primary);
 }
+
+.action-btn.publish:hover { background: var(--color-primary-hover); }
+
+.action-btn.offline {
+  color: var(--color-text-secondary);
+  background: var(--color-bg-hover, #2a2b30);
+}
+
+.action-btn.offline:hover { color: var(--color-text-primary); }
 
 .action-btn.delete {
   color: var(--color-error);
   background: var(--color-error-light);
 }
 
-.action-btn.delete:hover {
-  background: #fee2e2;
-}
+.action-btn.delete:hover { background: #fee2e2; }
 
 @keyframes fadeInUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }

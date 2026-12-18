@@ -25,16 +25,37 @@ const commentApi = {
   getByArticle: (articleId) => request.get(`/api/comment/article/${articleId}`),
 
   /**
-   * 删除评论（ADMIN）
-   * @param {number} id
-   * @returns {Promise<string>}
+   * 评论分页
+   * @param {number} articleId
+   * @param {{ sort?: 'LATEST'|'HOT', page?: number, size?: number }} params
    */
-  delete: (id) => request.delete(`/api/comment/delete/${id}`),
+  page: (articleId, params = {}) => request.get(`/api/comment/article/${articleId}/page`, { params }),
+
+  /** 我的评论（含审核状态与拒绝原因） */
+  mine: (page = 0, size = 20) => request.get('/api/comment/my', { params: { page, size } }),
 
   /**
-   * 删除文章所有评论（ADMIN）
+   * 文章作者：自己文章下的评论
+   * @param {{ status?: string, page?: number, size?: number }} params
+   */
+  authoredPage: (params = {}) => request.get('/api/comment/authored/page', { params }),
+
+  /** 评论点赞切换 */
+  toggleLike: (id) => request.post(`/api/comment/${id}/like`),
+
+  /** 举报评论 */
+  report: (id, data) => request.post(`/api/comment/${id}/report`, data),
+
+  /**
+   * 删除评论（评论者本人 / 文章作者 / 管理员）
+   * @param {number} id
+   * @param {string} [reason]
+   */
+  delete: (id, reason) => request.delete(`/api/comment/delete/${id}`, { params: { reason } }),
+
+  /**
+   * 删除文章所有评论（文章作者 / 管理员）
    * @param {number} articleId
-   * @returns {Promise<string>}
    */
   deleteByArticle: (articleId) => request.delete(`/api/comment/article/${articleId}`)
 }

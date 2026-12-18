@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { articleApi, categoryApi, commentApi, likeApi } from '../api'
+import { articleApi, categoryApi, commentApi, likeApi, favoriteApi, reportApi } from '../api'
 import { useUserStore } from '../store/user'
 import { useCommentWebSocket } from '../composables/useCommentWebSocket'
 
@@ -168,7 +168,11 @@ const handleSubmitComment = async () => {
   commentSubmitting.value = true
   try {
     const newC = await commentApi.create(article.value.id, commentContent.value.trim())
-    comments.value.unshift(newC)
+    if (newC && newC.status === 'PENDING') {
+      alert('评论已提交，审核通过后展示')
+    } else {
+      comments.value.unshift(newC)
+    }
     commentContent.value = ''
   } catch (e) {
     alert(e.message || '评论失败')
@@ -217,12 +221,22 @@ const handleSubmitReply = async () => {
 }
 
 const handleDelete = async () => {
-  if (!confirm('确定要删除这篇文章吗？')) return
+  if (!confirm('将文章移入回收站后读者将无法访问，确定继续吗？')) return
   try {
     await articleApi.delete(article.value.id)
     router.push('/')
   } catch (e) {
     alert(e.message || '删除失败')
+  }
+}
+
+const handleOffline = async () => {
+  if (!confirm('确定下架这篇文章吗？下架后读者将无法访问。')) return
+  try {
+    await articleApi.offline(article.value.id)
+    router.push('/profile')
+  } catch (e) {
+    alert(e.message || '下架失败')
   }
 }
 
@@ -244,8 +258,7 @@ const handleEdit = () => {
   router.push(`/create?id=${article.value.id}`)
 }
 
-const loadLikeStatus = async () => {
-  // 未登录或无文章时不请求
+const loadLikeStatus = async () => {  // 未登录或无文章时不请求
   if (!userStore.state.isLoggedIn || !article.value) return
   try {
     const result = await likeApi.status(article.value.id)
@@ -261,10 +274,83 @@ const loadLikeStatus = async () => {
   }
 }
 
+// ========== 收藏 ==========
+const favorited = ref(false)
+const favoriteLoading = ref(false)
+
+const loadFavoriteStatus = async () => {
+  if (!userStore.state.isLoggedIn || !article.value) return
+  try {
+    const result = await favoriteApi.status(article.value.id)
+    favorited.value = Boolean(result.favorited)
+  } catch (e) {
+    // 收藏状态获取失败不影响阅读
+  }
+}
+
+const handleFavorite = async () => {
+  if (!userStore.state.isLoggedIn) {
+    openLogin()
+    return
+  }
+  if (favoriteLoading.value) return
+  favoriteLoading.value = true
+  try {
+    if (favorited.value) {
+      await favoriteApi.remove(article.value.id)
+      favorited.value = false
+    } else {
+      await favoriteApi.add(article.value.id)
+      favorited.value = true
+    }
+  } catch (e) {
+    alert(e.message || '操作失败')
+  } finally {
+    favoriteLoading.value = false
+  }
+}
+
+// ========== 举报 ==========
+// 统一走举报接口：文章与评论都由管理员在后台处理
+const submitReport = async (targetType, targetId) => {
+  const input = window.prompt('请填写举报理由（不超过 500 字）')
+  if (input === null) return
+  const reason = input.trim()
+  if (!reason) {
+    alert('请填写举报理由')
+    return
+  }
+  try {
+    await reportApi.create({ targetType, targetId, reason })
+    alert('举报已提交，等待管理员处理')
+  } catch (e) {
+    alert(e.message || '举报失败')
+  }
+}
+
+const handleReportArticle = () => submitReport('ARTICLE', article.value.id)
+
+const handleReportComment = (commentId) => submitReport('COMMENT', commentId)
+
+// ========== 评论排序 ==========
+const commentSort = ref('LATEST')
+
+const switchCommentSort = async (sort) => {
+  if (commentSort.value === sort) return
+  commentSort.value = sort
+  try {
+    const data = await commentApi.page(route.params.id, { sort, page: 0, size: 50 })
+    comments.value = data?.content || []
+  } catch (e) {
+    console.warn('切换评论排序失败:', e.message)
+  }
+}
+
 onMounted(() => {
   loadArticle()
   loadCategories()
   loadComments()
+  loadFavoriteStatus()
   // 仅登录用户建立 WebSocket 连接（避免 403 控制台报错）
   if (userStore.state.isLoggedIn) {
     connectWS()
@@ -277,6 +363,7 @@ watch(
   (isLoggedIn) => {
     if (isLoggedIn && article.value) {
       loadLikeStatus()
+      loadFavoriteStatus()
       connectWS()
     }
   }
@@ -341,7 +428,7 @@ watch(
                 <div class="author-avatar">{{ (article.authorName || '用户').charAt(0).toUpperCase() }}</div>
                 <div class="author-info">
                   <span class="author-name">{{ article.authorName || '用户' }}</span>
-                  <span class="publish-time">发布于 {{ formatTime(article.createTime) }}</span>
+                  <span class="publish-time">发布于 {{ formatTime(article.publishTime || article.createTime) }}</span>
                 </div>
               </div>
               <div class="article-stats">
@@ -395,6 +482,13 @@ watch(
               </svg>
               编辑文章
             </button>
+            <button class="action-btn offline" @click="handleOffline">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="8" y1="12" x2="16" y2="12"></line>
+              </svg>
+              下架文章
+            </button>
             <button class="action-btn delete" @click="handleDelete">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="3 6 5 6 21 6"></polyline>
@@ -417,7 +511,7 @@ watch(
             </p>
           </div>
 
-          <!-- 点赞按钮 -->
+          <!-- 点赞 / 收藏 -->
           <div class="like-section">
             <button
               class="like-btn"
@@ -430,13 +524,41 @@ watch(
               </svg>
               <span>{{ liked ? '已点赞' : '点赞' }} ({{ article.likeCount || 0 }})</span>
             </button>
+            <button
+              class="like-btn"
+              :class="{ liked: favorited }"
+              :disabled="favoriteLoading"
+              @click="handleFavorite"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" :fill="favorited ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+              </svg>
+              <span>{{ favorited ? '已收藏' : '收藏' }}</span>
+            </button>
+            <button
+              v-if="userStore.state.isLoggedIn && !isOwner"
+              class="like-btn report"
+              @click="handleReportArticle"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+                <line x1="4" y1="22" x2="4" y2="15"></line>
+              </svg>
+              <span>举报文章</span>
+            </button>
           </div>
 
           <div class="divider"></div>
 
           <!-- 评论区 -->
           <div class="comment-section">
-            <h3 class="comment-title">评论 ({{ comments.length }})</h3>
+            <div class="comment-head">
+              <h3 class="comment-title">评论 ({{ comments.length }})</h3>
+              <div class="comment-sort">
+                <button :class="{ active: commentSort === 'LATEST' }" @click="switchCommentSort('LATEST')">最新</button>
+                <button :class="{ active: commentSort === 'HOT' }" @click="switchCommentSort('HOT')">最热</button>
+              </div>
+            </div>
 
             <!-- 评论表单 -->
             <div v-if="userStore.state.isLoggedIn" class="comment-form">
@@ -496,6 +618,11 @@ watch(
                         @click="handleReply(comment.id)"
                       >回复</button>
                       <button
+                        v-if="userStore.state.isLoggedIn && String(comment.userId) !== String(userStore.state.user.id)"
+                        class="report-comment-btn"
+                        @click="handleReportComment(comment.id)"
+                      >举报</button>
+                      <button
                         v-if="getReplies(comment.id).length > 0"
                         class="toggle-replies-btn"
                         @click="toggleReplies(comment.id)"
@@ -523,6 +650,11 @@ watch(
                             class="delete-comment-btn"
                             @click="handleDeleteComment(reply.id)"
                           >删除</button>
+                          <button
+                            v-if="userStore.state.isLoggedIn && String(reply.userId) !== String(userStore.state.user.id)"
+                            class="report-comment-btn"
+                            @click="handleReportComment(reply.id)"
+                          >举报</button>
                         </div>
                       </div>
                     </div>
@@ -757,6 +889,13 @@ watch(
 
 .action-btn.delete:hover { background: #dc2626; }
 
+.action-btn.offline {
+  color: var(--color-text-secondary);
+  background: var(--color-bg-hover);
+}
+
+.action-btn.offline:hover { color: var(--color-text-primary); }
+
 .ai-summary-block {
   background: var(--color-bg-code);
   border-left: 3px solid var(--color-primary);
@@ -797,6 +936,7 @@ watch(
 .like-section {
   display: flex;
   justify-content: center;
+  gap: var(--space-3);
   padding: var(--space-8) 0;
 }
 
@@ -817,8 +957,39 @@ watch(
 .like-btn:hover:not(:disabled) { border-color: var(--color-primary); color: var(--color-primary); }
 .like-btn.liked { color: var(--color-primary); border-color: var(--color-primary); background: var(--color-primary-light); }
 .like-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.like-btn.report { padding: 12px 20px; font-size: var(--font-size-sm); }
 
 .comment-section { margin-top: var(--space-4); }
+
+.comment-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+}
+
+.comment-head .comment-title {
+  margin-bottom: 0;
+}
+
+.comment-sort {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.comment-sort button {
+  padding: 4px 12px;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-full);
+}
+
+.comment-sort button.active {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
 
 .comment-title {
   font-size: var(--font-size-xl);
@@ -962,7 +1133,8 @@ watch(
   margin-top: var(--space-2);
 }
 
-.reply-btn {
+.reply-btn,
+.report-comment-btn {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   padding: 2px 8px;
@@ -970,7 +1142,8 @@ watch(
   transition: all var(--transition-fast);
 }
 
-.reply-btn:hover {
+.reply-btn:hover,
+.report-comment-btn:hover {
   color: var(--color-primary);
   background: var(--color-primary-light);
 }

@@ -35,6 +35,52 @@ const routes = [
     meta: { requiresAuth: true }
   },
   {
+    path: '/profile/comments',
+    name: 'MyComments',
+    component: () => import('../views/MyComments.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/profile/review',
+    name: 'AuthorComments',
+    component: () => import('../views/AuthorComments.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/profile/favorites',
+    name: 'MyFavorites',
+    component: () => import('../views/MyFavorites.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/profile/history',
+    name: 'BrowseHistory',
+    component: () => import('../views/BrowseHistory.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/profile/notifications',
+    name: 'NotificationCenter',
+    component: () => import('../views/NotificationCenter.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/profile/settings',
+    name: 'ProfileSettings',
+    component: () => import('../views/ProfileSettings.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/notices',
+    name: 'AnnouncementList',
+    component: () => import('../views/AnnouncementList.vue')
+  },
+  {
+    path: '/notice/:id',
+    name: 'AnnouncementDetail',
+    component: () => import('../views/AnnouncementDetail.vue')
+  },
+  {
     path: '/admin',
     name: 'AdminDashboard',
     component: () => import('../views/AdminDashboard.vue'),
@@ -50,6 +96,36 @@ const routes = [
     path: '/admin/config',
     name: 'SiteConfigAdmin',
     component: () => import('../views/SiteConfigAdmin.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true }
+  },
+  {
+    path: '/admin/articles',
+    name: 'AdminArticles',
+    component: () => import('../views/AdminArticles.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true }
+  },
+  {
+    path: '/admin/comments',
+    name: 'AdminComments',
+    component: () => import('../views/AdminComments.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true }
+  },
+  {
+    path: '/admin/reports',
+    name: 'AdminReports',
+    component: () => import('../views/AdminReports.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true }
+  },
+  {
+    path: '/admin/announcements',
+    name: 'AdminAnnouncements',
+    component: () => import('../views/AdminAnnouncements.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true }
+  },
+  {
+    path: '/admin/stats',
+    name: 'AdminStats',
+    component: () => import('../views/AdminStats.vue'),
     meta: { requiresAuth: true, requiresAdmin: true }
   }
 ]

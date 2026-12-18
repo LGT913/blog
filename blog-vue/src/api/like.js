@@ -11,7 +11,7 @@ const likeApi = {
    * @returns {Promise<{ liked: boolean, likeCount: number }>}
    */
   toggle: (articleId, action) =>
-    request.post(`/api/like/article/${articleId}`, { action }, { skipAuthRedirect: true }),
+    request.post(`/api/like/article/${articleId}?action=${action || 'like'}`, null, { skipAuthRedirect: true }),
 
   /**
    * 获取点赞状态（需登录）

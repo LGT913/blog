@@ -36,7 +36,19 @@ const userApi = {
    * @param {number} userId
    * @returns {Promise<string>}
    */
-  enable: (userId) => request.post(`/api/user/admin/enable/${userId}`)
+  enable: (userId) => request.post(`/api/user/admin/enable/${userId}`),
+
+  /** 当前用户资料 */
+  me: () => request.get('/api/user/me'),
+
+  /**
+   * 更新个人资料（昵称 / 邮箱 / 头像地址 / 简介）
+   * 角色与密码不通过该接口修改
+   */
+  updateProfile: (data) => request.put('/api/user/me/profile', data),
+
+  /** 修改密码：必须提供原密码 */
+  changePassword: (data) => request.put('/api/user/me/password', data)
 }
 
 export default userApi
