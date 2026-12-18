@@ -2,31 +2,27 @@ package com.blog.blog.service;
 
 import com.blog.blog.common.constant.BlogCacheConstants;
 import com.blog.blog.common.util.RedisUtil;
-import com.blog.blog.config.RabbitMQConfig;
 import com.blog.blog.dto.BrowseHistoryMessage;
-import com.blog.blog.entity.BrowseHistory;
-import com.blog.blog.repository.BrowseHistoryRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
-
+/**
+ * 浏览历史消费者
+ * 幂等键防止重复投递，落库时按 (userId, articleId) 去重更新
+ */
 @Component
 @RequiredArgsConstructor
 public class BrowseHistoryConsumer {
     private static final Logger log = LoggerFactory.getLogger(BrowseHistoryConsumer.class);
 
-    private final BrowseHistoryRepository browseHistoryRepository;
+    private final BrowseHistoryService browseHistoryService;
     private final RedisUtil redisUtil;
 
-    @RabbitListener(queues = RabbitMQConfig.HISTORY_QUEUE)
-    @Transactional
+    @RabbitListener(queues = com.blog.blog.config.RabbitMQConfig.HISTORY_QUEUE)
     public void handleBrowseHistory(BrowseHistoryMessage message) {
-        // 幂等性检查：防止 MQ 重复投递，用 userId:articleId:timestamp 确保同一次浏览只记录一次
         String doneKey = BlogCacheConstants.HISTORY_DONE_PREFIX
                 + message.getUserId() + ":" + message.getArticleId()
                 + ":" + message.getTimestamp();
@@ -36,11 +32,7 @@ public class BrowseHistoryConsumer {
         }
 
         try {
-            BrowseHistory history = new BrowseHistory();
-            history.setUserId(message.getUserId());
-            history.setArticleId(message.getArticleId());
-            history.setBrowseTime(LocalDateTime.now());
-            browseHistoryRepository.save(history);
+            browseHistoryService.record(message.getUserId(), message.getArticleId());
         } catch (Exception e) {
             log.error("浏览记录持久化失败, userId={}, articleId={}",
                     message.getUserId(), message.getArticleId(), e);

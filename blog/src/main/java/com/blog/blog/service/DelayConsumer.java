@@ -28,9 +28,6 @@ public class DelayConsumer {
                 case "order_cancel":
                     handleOrderCancel(message);
                     break;
-                case "article_publish":
-                    handleArticlePublish(message);
-                    break;
                 case "remind":
                     handleRemind(message);
                     break;
@@ -55,11 +52,6 @@ public class DelayConsumer {
     private void handleOrderCancel(DelayMessage message) {
         // TODO: 查询订单状态，若仍为未支付则取消
         log.info("模拟订单取消, orderId={}, userId={}", message.getBizId(), message.getUserId());
-    }
-
-    private void handleArticlePublish(DelayMessage message) {
-        // TODO: 定时发布文章
-        log.info("模拟定时发布文章, articleId={}, userId={}", message.getBizId(), message.getUserId());
     }
 
     private void handleRemind(DelayMessage message) {
