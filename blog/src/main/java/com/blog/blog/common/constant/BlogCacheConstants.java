@@ -19,6 +19,11 @@ public final class BlogCacheConstants {
     public static final String ARTICLE_LIST_PAGE_KEY = "blog:article:list:page:";
     public static final String ARTICLE_TOTAL_COUNT_KEY = "blog:article:total:count";
 
+    //全文检索结果（短 TTL，只为削掉热点词的瞬时重复查询）
+    public static final String ARTICLE_SEARCH_KEY = "blog:article:search:";
+    public static final long ARTICLE_SEARCH_EXPIRE = 60L;
+    public static final long ARTICLE_SEARCH_EMPTY_EXPIRE = 30L;
+
     //文章详情
     public static final String ARTICLE_DETAIL_KEY = "blog:article:detail:";
     public static final long ARTICLE_LIST_EXPIRE = 600L;

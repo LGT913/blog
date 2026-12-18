@@ -484,12 +484,23 @@ public class ArticleServiceImpl implements ArticleService {
         int safePage = Math.max(page, 0);
         int safeSize = size <= 0 ? 10 : Math.min(size, SEARCH_MAX_SIZE);
 
+        String searchKey = BlogCacheConstants.ARTICLE_SEARCH_KEY + safePage + ":size:" + safeSize
+                + ":kw:" + kw;
+        Object cached = redisUtil.get(searchKey);
+        if (cached instanceof PageResult<?>) {
+            @SuppressWarnings("unchecked")
+            PageResult<Article> hit = (PageResult<Article>) cached;
+            return hit;
+        }
+
         // 布尔模式短语检索中 + - * " ( ) ~ < > @ 等是操作符，必须剔除，否则会被当成查询语法
         kw = SEARCH_UNSAFE_CHARS.matcher(kw).replaceAll(" ").trim();
 
         // 单字关键词命中不了 ngram 分词，直接走 LIKE，避免返回空结果
         if (kw.length() < SEARCH_MIN_FULLTEXT_LENGTH) {
-            return getAllArticlesPage(safePage, safeSize, null, keyword.trim());
+            PageResult<Article> fallback = getAllArticlesPage(safePage, safeSize, null, keyword.trim());
+            cacheSearchResult(searchKey, fallback);
+            return fallback;
         }
 
         // 空格分隔的多个词按"全部命中"构造布尔短语，单次输入也保持短语精确匹配
@@ -498,7 +509,9 @@ public class ArticleServiceImpl implements ArticleService {
                 .map(token -> "+\"" + token + "\"")
                 .collect(Collectors.joining(" "));
         if (expression.isEmpty()) {
-            return getAllArticlesPage(safePage, safeSize, null, keyword.trim());
+            PageResult<Article> fallback = getAllArticlesPage(safePage, safeSize, null, keyword.trim());
+            cacheSearchResult(searchKey, fallback);
+            return fallback;
         }
 
         List<Article> items = articleRepository.searchPublicByFulltext(
@@ -514,8 +527,24 @@ public class ArticleServiceImpl implements ArticleService {
         if (!items.isEmpty()) {
             fillAuthorNames(items);
         }
-        // 搜索词分散，缓存命中率低且易被构造请求污染，这里只缓存普通列表页
-        return PageResult.of(items, total, safePage, safeSize);
+        PageResult<Article> result = PageResult.of(items, total, safePage, safeSize);
+        cacheSearchResult(searchKey, result);
+        return result;
+    }
+
+    /**
+     * 搜索结果短缓存：检索词分散、命中率低，只做 60 秒削峰，避免热点词把压力直接打到全文索引。
+     * 空结果单独用更短 TTL 缓存，防止用无意义关键词反复穿透到数据库。
+     */
+    private void cacheSearchResult(String key, PageResult<Article> result) {
+        try {
+            long expire = result.getTotalElements() == 0
+                    ? BlogCacheConstants.ARTICLE_SEARCH_EMPTY_EXPIRE
+                    : BlogCacheConstants.ARTICLE_SEARCH_EXPIRE + ThreadLocalRandom.current().nextInt(30);
+            redisUtil.set(key, result, expire);
+        } catch (Exception e) {
+            log.warn("写入搜索缓存失败，忽略", e);
+        }
     }
 
     @Override
